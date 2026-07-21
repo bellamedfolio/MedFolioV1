@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf'
+import { calculateVisitLength } from './timeUtils'
 
 const GREEN = [46, 106, 72]
 const DARK = [24, 48, 33]
@@ -26,28 +27,114 @@ function sanitizeFilename(value) {
   return value.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '').trim() || 'patient'
 }
 
-function addSectionHeading(doc, title, y) {
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13)
-  doc.setTextColor(DARK[0], DARK[1], DARK[2])
-  doc.text(title, 44, y)
-  doc.setLineWidth(0.7)
-  doc.setDrawColor(GREEN[0], GREEN[1], GREEN[2])
-  doc.line(44, y + 6, 160, y + 6)
-  return y + 24
-}
-
 export function createVisitPdf(formData) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
+  const pageHeight = doc.internal.pageSize.getHeight()
   const margin = 44
+  const topMargin = 48
+  const bottomMargin = 48
   const contentWidth = pageWidth - margin * 2
-  let y = 48
+  const lineHeight = 14
+  const sectionSpacing = 18
+  const TABLE_TOP_GAP = 8
+  const TABLE_BOTTOM_GAP = 36
+  const tableRowHeight = 24
+  const tableHeaderHeight = 24
+
+  let y = topMargin
+
+  const ensurePageSpace = (requiredHeight) => {
+    if (y + requiredHeight > pageHeight - bottomMargin) {
+      doc.addPage()
+      y = topMargin
+    }
+  }
+
+  const drawTextLine = (label, value) => {
+    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2])
+    doc.text(label, margin, y)
+    doc.setTextColor(DARK[0], DARK[1], DARK[2])
+    doc.text(value || '—', margin + 120, y)
+    y += 18
+  }
+
+  const drawSectionHeading = (title, requiredHeight = 0) => {
+    ensurePageSpace(tableHeaderHeight + requiredHeight)
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(13)
+    doc.setTextColor(DARK[0], DARK[1], DARK[2])
+    doc.text(title, margin, y)
+    doc.setLineWidth(0.7)
+    doc.setDrawColor(GREEN[0], GREEN[1], GREEN[2])
+    doc.line(margin, y + 6, pageWidth - margin - 84, y + 6)
+    y += 24
+  }
+
+  const drawWrappedText = (text) => {
+    const lines = doc.splitTextToSize(text, contentWidth)
+    const requiredHeight = lines.length * lineHeight
+    ensurePageSpace(requiredHeight)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(11)
+    doc.setTextColor(DARK[0], DARK[1], DARK[2])
+    doc.text(lines, margin, y)
+    y += requiredHeight
+  }
+
+  const drawMedicationTable = (rows) => {
+    const tableWidth = contentWidth
+    const columnWidths = [tableWidth * 0.42, tableWidth * 0.32, tableWidth * 0.26]
+    const drawTableHeader = () => {
+      ensurePageSpace(tableHeaderHeight)
+      doc.setFillColor(245, 248, 244)
+      doc.rect(margin, y, tableWidth, tableHeaderHeight, 'F')
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      doc.setTextColor(DARK[0], DARK[1], DARK[2])
+      doc.text('Name of Med', margin + 8, y + 16)
+      doc.text('Med Dosage', margin + columnWidths[0] + 8, y + 16)
+      doc.text('Number of Refills', margin + columnWidths[0] + columnWidths[1] + 8, y + 16)
+      doc.setDrawColor(223, 231, 223)
+      doc.setLineWidth(0.5)
+      doc.line(margin, y + tableHeaderHeight + 1, margin + tableWidth, y + tableHeaderHeight + 1)
+      y += tableHeaderHeight
+    }
+
+    drawTableHeader()
+
+    rows.forEach((row) => {
+      if (y + tableRowHeight > pageHeight - bottomMargin) {
+        doc.addPage()
+        y = topMargin
+        drawTableHeader()
+      }
+
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10)
+      doc.setTextColor(DARK[0], DARK[1], DARK[2])
+      doc.text(row.name || '—', margin + 8, y + 16)
+      doc.text(row.dosage || '—', margin + columnWidths[0] + 8, y + 16)
+      doc.text(row.refills || '0', margin + columnWidths[0] + columnWidths[1] + 8, y + 16)
+      doc.line(margin, y + 20, margin + tableWidth, y + 20)
+      y += tableRowHeight
+    })
+
+    return y
+  }
+
+  const drawConditionalSection = (title, fieldValue) => {
+    const text = fieldValue?.trim()
+    if (!text) return false
+    drawSectionHeading(title)
+    drawWrappedText(text)
+    return true
+  }
 
   doc.setTextColor(DARK[0], DARK[1], DARK[2])
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(18)
-  doc.text('Medfolio', margin, y)
+  doc.text('MedFolio', margin, y)
 
   doc.setFontSize(12)
   doc.setTextColor(MUTED[0], MUTED[1], MUTED[2])
@@ -59,89 +146,70 @@ export function createVisitPdf(formData) {
   doc.line(margin, y, pageWidth - margin, y)
 
   y += 24
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(14)
-  doc.setTextColor(DARK[0], DARK[1], DARK[2])
-  doc.text('Visit Information', margin, y)
+  drawSectionHeading('Visit Information')
 
-  y += 20
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(11)
-  const infoRows = [
-    ['Patient Name', `${formData.patientFirstName} ${formData.patientLastName}`.trim()],
-    ['Visit Date', formatDate(formData.currentDate)],
-    ['Starting Time', formatTime(formData.startTime)],
-    ['Leaving Time', formatTime(formData.leavingTime)],
-  ]
+  drawTextLine('Patient Name', `${formData.patientFirstName} ${formData.patientLastName}`.trim())
+  drawTextLine('Visit Date', formatDate(formData.currentDate))
+  drawTextLine('Starting Time', formatTime(formData.startTime))
+  drawTextLine('Leaving Time', formatTime(formData.leavingTime))
 
-  infoRows.forEach(([label, value]) => {
-    doc.setTextColor(MUTED[0], MUTED[1], MUTED[2])
-    doc.text(label, margin, y)
-    doc.setTextColor(DARK[0], DARK[1], DARK[2])
-    doc.text(value || '—', margin + 120, y)
-    y += 18
-  })
+  const visitLength = calculateVisitLength(formData.startTime, formData.leavingTime)
+  if (visitLength !== null) {
+    drawTextLine('Visit Length', `${visitLength.toFixed(2)} hr`)
+  }
 
-  y += 10
-  y = addSectionHeading(doc, 'Medication Adherence', y)
+  y += sectionSpacing
+  drawSectionHeading('Medication Adherence')
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(11)
   doc.setTextColor(DARK[0], DARK[1], DARK[2])
   doc.text(`Number of doses missed: ${formData.dosesMissed || '0'}`, margin, y)
+  y += 18
 
-  y += 28
-  y = addSectionHeading(doc, 'Medications Needing Refills', y)
+  if (Number(formData.dosesMissed) > 0 && formData.missedDoseNotes?.trim()) {
+    doc.setFont('helvetica', 'bold')
+    doc.text('Missed Dose Notes', margin, y)
+    y += 16
+    drawWrappedText(formData.missedDoseNotes.trim())
+  }
+
+  y += sectionSpacing
+  drawSectionHeading('Changes in Medication Regimen')
+  drawWrappedText((formData.medicationRegimenChanges || '').trim() || 'NONE')
+
+  y += sectionSpacing
+  drawSectionHeading('Medications Needing Refills')
 
   const medicationRows = (formData.medications || []).filter(
     (row) => row.name || row.dosage || row.refills,
   )
 
   if (medicationRows.length === 0) {
+    ensurePageSpace(lineHeight)
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(11)
     doc.setTextColor(DARK[0], DARK[1], DARK[2])
     doc.text('No medications requiring refills were documented.', margin, y)
+    y += lineHeight
   } else {
-    const tableTop = y + 8
-    const tableWidth = contentWidth
-    const columnWidths = [tableWidth * 0.42, tableWidth * 0.32, tableWidth * 0.26]
-    const rowHeight = 24
-    const headerY = tableTop
-
-    doc.setFillColor(245, 248, 244)
-    doc.rect(margin, headerY - 8, tableWidth, 24, 'F')
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(10)
-    doc.setTextColor(DARK[0], DARK[1], DARK[2])
-    doc.text('Name of Med', margin + 8, headerY + 8)
-    doc.text('Med Dosage', margin + columnWidths[0] + 8, headerY + 8)
-    doc.text('Number of Refills', margin + columnWidths[0] + columnWidths[1] + 8, headerY + 8)
-
-    doc.setDrawColor(223, 231, 223)
-    doc.setLineWidth(0.6)
-    doc.line(margin, headerY + 16, margin + tableWidth, headerY + 16)
-
-    let currentY = headerY + 24
-    medicationRows.forEach((row) => {
-      if (currentY + rowHeight > 780) {
-        doc.addPage()
-        currentY = 48
-      }
-
-      doc.setFont('helvetica', 'normal')
-      doc.setFontSize(10)
-      doc.setTextColor(DARK[0], DARK[1], DARK[2])
-      doc.text(row.name || '—', margin + 8, currentY + 8)
-      doc.text(row.dosage || '—', margin + columnWidths[0] + 8, currentY + 8)
-      doc.text(row.refills || '0', margin + columnWidths[0] + columnWidths[1] + 8, currentY + 8)
-
-      doc.line(margin, currentY + 16, margin + tableWidth, currentY + 16)
-      currentY += rowHeight
-    })
+    y += TABLE_TOP_GAP
+    y = drawMedicationTable(medicationRows)
+    y += TABLE_BOTTOM_GAP
   }
 
-  y += 110
-  y = addSectionHeading(doc, 'Follow-Up Visit', y)
+  const additionalRendered = drawConditionalSection('Additional Refill Notes', formData.additionalRefillNotes)
+  if (additionalRendered) {
+    y += sectionSpacing
+  }
+  const invoicingRendered = drawConditionalSection('Invoicing Notes', formData.invoicingNotes)
+  if (invoicingRendered) {
+    y += sectionSpacing
+  }
+
+  if (formData.additionalRefillNotes?.trim() || formData.invoicingNotes?.trim()) {
+    ensurePageSpace(tableHeaderHeight + lineHeight)
+  }
+  drawSectionHeading('Follow-Up Visit')
   doc.setFont('helvetica', 'normal')
   doc.setFontSize(11)
   doc.setTextColor(DARK[0], DARK[1], DARK[2])

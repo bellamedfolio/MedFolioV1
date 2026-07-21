@@ -1,10 +1,10 @@
-function PdfPreview({ pdfUrl, onBack, onDownload }) {
+function PdfPreview({ pdfUrl, visitTitle, onBack, onDownload }) {
   return (
     <div className="preview-card">
       <div className="preview-header">
         <div>
           <p className="eyebrow">Preview</p>
-          <h2>Generated Visit Note</h2>
+          <h2>{visitTitle}</h2>
         </div>
         <div className="preview-actions">
           <button type="button" className="secondary-btn" onClick={onBack}>

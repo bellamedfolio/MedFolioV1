@@ -11,7 +11,7 @@ function VisitForm({ formData, onChange, onAddMedication, onRemoveMedication, er
     <form className="form-card" onSubmit={onSubmit}>
       <div className="form-header">
         <div>
-          <h2>Medfolio Interval Visit Documentation</h2>
+          <h2>MedFolio Interval Visit Documentation</h2>
         </div>
         <div className="form-actions">
           <button type="submit" className="primary-btn">
@@ -90,6 +90,34 @@ function VisitForm({ formData, onChange, onAddMedication, onRemoveMedication, er
           />
           {errors.dosesMissed && <small className="error-text">{errors.dosesMissed}</small>}
         </label>
+
+        {Number(formData.dosesMissed) > 0 && (
+          <label className="field field-wide">
+            <span>Missed Dose Notes</span>
+            <textarea
+              value={formData.missedDoseNotes}
+              onChange={(event) => onChange('missedDoseNotes', event.target.value)}
+              placeholder="Explain which doses were missed"
+            />
+            {errors.missedDoseNotes && <small className="error-text">{errors.missedDoseNotes}</small>}
+          </label>
+        )}
+      </section>
+
+      <section className="section-card">
+        <div className="section-heading">
+          <h3>Changes in Medication Regimen</h3>
+          <span className="section-caption">Optional operational notes</span>
+        </div>
+
+        <label className="field field-wide">
+          <span>Medication Regimen Changes</span>
+          <textarea
+            value={formData.medicationRegimenChanges}
+            onChange={(event) => onChange('medicationRegimenChanges', event.target.value)}
+            placeholder="Describe any changes in the medication regimen"
+          />
+        </label>
       </section>
 
       <section className="section-card">
@@ -161,6 +189,31 @@ function VisitForm({ formData, onChange, onAddMedication, onRemoveMedication, er
         <button type="button" className="secondary-btn add-btn" onClick={onAddMedication}>
           Add Medication
         </button>
+
+        <label className="field field-wide" style={{ marginTop: '20px' }}>
+          <span>Additional Refill Notes</span>
+          <textarea
+            value={formData.additionalRefillNotes}
+            onChange={(event) => onChange('additionalRefillNotes', event.target.value)}
+            placeholder="Optional notes for refill coordination"
+          />
+        </label>
+      </section>
+
+      <section className="section-card">
+        <div className="section-heading">
+          <h3>Invoicing Notes</h3>
+          <span className="section-caption">Optional billing or invoicing details</span>
+        </div>
+
+        <label className="field field-wide">
+          <span>Invoicing Notes</span>
+          <textarea
+            value={formData.invoicingNotes}
+            onChange={(event) => onChange('invoicingNotes', event.target.value)}
+            placeholder="Notes for office staff about invoicing or billing"
+          />
+        </label>
       </section>
 
       <section className="section-card">

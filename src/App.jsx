@@ -3,6 +3,7 @@ import './App.css'
 import VisitForm from './components/VisitForm'
 import PdfPreview from './components/PdfPreview'
 import { buildVisitFileName, createVisitPdf } from './utils/visitPdf'
+import { calculateVisitLength } from './utils/timeUtils'
 
 const createEmptyMedication = () => ({ name: '', dosage: '', refills: '' })
 
@@ -12,6 +13,10 @@ const getInitialFormData = () => ({
   patientFirstName: '',
   patientLastName: '',
   dosesMissed: '',
+  missedDoseNotes: '',
+  medicationRegimenChanges: '',
+  additionalRefillNotes: '',
+  invoicingNotes: '',
   medications: [createEmptyMedication()],
   nextVisit: '',
   leavingTime: '',
@@ -93,6 +98,17 @@ function App() {
       nextErrors.dosesMissed = 'Number of Doses Missed must be a whole number greater than or equal to zero.'
     }
 
+    if (Number.isInteger(doses) && doses > 0 && !formData.missedDoseNotes?.trim()) {
+      nextErrors.missedDoseNotes = 'Missed Dose Notes are required when doses have been missed.'
+    }
+
+    const visitLength = calculateVisitLength(formData.startTime, formData.leavingTime)
+    if (formData.startTime && formData.leavingTime) {
+      if (visitLength === null) {
+        nextErrors.leavingTime = 'Visits that span multiple calendar days are not currently supported.'
+      }
+    }
+
     const medicationErrors = []
     ;(formData.medications || []).forEach((row, index) => {
       const rowErrors = {}
@@ -156,7 +172,7 @@ function App() {
           </div>
           <div>
             <p className="eyebrow">Internal operations</p>
-            <h1>Medfolio</h1>
+            <h1>MedFolio</h1>
           </div>
         </div>
         <div className="header-pill">{medicationCount} refill row{medicationCount === 1 ? '' : 's'}</div>
@@ -174,7 +190,12 @@ function App() {
             onClear={clearForm}
           />
         ) : (
-          <PdfPreview pdfUrl={previewUrl} onBack={() => setShowPreview(false)} onDownload={handleDownload} />
+          <PdfPreview
+            pdfUrl={previewUrl}
+            visitTitle={`${formData.patientFirstName} ${formData.patientLastName}`.trim() + ' Visit Note'}
+            onBack={() => setShowPreview(false)}
+            onDownload={handleDownload}
+          />
         )}
       </main>
     </div>
